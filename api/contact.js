@@ -2,6 +2,7 @@ const nodemailer = require('nodemailer');
 const { Redis } = require('@upstash/redis');
 
 const LIMITS = { name: 100, email: 254, subject: 160, message: 5000, company: 100 };
+const PHONE_PATTERN = /^[0-9+()\s-]{7,20}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const memoryRateLimit = new Map();
 
@@ -80,16 +81,19 @@ module.exports = async function handler(req, res) {
   const email = clean(body.email);
   const subject = clean(body.subject);
   const message = clean(body.message);
+  const phone = clean(body.phone);
   const company = clean(body.company);
 
   if (company) return json(res, 400, { error: 'Unable to process this message.' });
   if ([name, email, subject, message].some((value, index) => value.length > [LIMITS.name, LIMITS.email, LIMITS.subject, LIMITS.message][index])) {
     return json(res, 400, { error: 'One or more fields are too long.' });
   }
-  if (!name || name.length < 2 || !email || !subject || !message || message.length < 10) {
+  if (!name || name.length < 2 || !email || !subject || message.length < 2) {
     return json(res, 400, { error: 'Please complete all fields.' });
   }
   if (!EMAIL_PATTERN.test(email)) return json(res, 400, { error: 'Please enter a valid email address.' });
+
+  if (phone && !PHONE_PATTERN.test(phone)) return json(res, 400, { error: 'Please enter a valid phone number.' });
 
   if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
     console.error('Contact email credentials are not configured.');
@@ -108,6 +112,7 @@ module.exports = async function handler(req, res) {
   const safe = {
     name: escapeHtml(name),
     email: escapeHtml(email),
+    phone: escapeHtml(phone || 'Not provided'),
     subject: escapeHtml(subject),
     message: escapeHtml(message).replace(/\r?\n/g, '<br>')
   };
@@ -118,8 +123,8 @@ module.exports = async function handler(req, res) {
       to: process.env.EMAIL_USER,
       replyTo: email,
       subject: `Portfolio Contact: ${subject}`,
-      text: `Portfolio Contact Inquiry\n\nName: ${name}\nEmail: ${email}\nSubject: ${subject}\nSubmitted: ${submittedAt}\n\n${message}`,
-      html: `<h2>Portfolio Contact Inquiry</h2><p><strong>Name:</strong> ${safe.name}</p><p><strong>Email:</strong> ${safe.email}</p><p><strong>Subject:</strong> ${safe.subject}</p><p><strong>Submitted:</strong> ${submittedAt}</p><hr><p>${safe.message}</p>`
+      text: `Portfolio Contact Inquiry\n\nName: ${name}\nEmail: ${email}\nPhone: ${phone || 'Not provided'}\nSubject: ${subject}\nSubmitted: ${submittedAt}\n\n${message}`,
+      html: `<h2>Portfolio Contact Inquiry</h2><p><strong>Name:</strong> ${safe.name}</p><p><strong>Email:</strong> ${safe.email}</p><p><strong>Phone:</strong> ${safe.phone}</p><p><strong>Subject:</strong> ${safe.subject}</p><p><strong>Submitted:</strong> ${submittedAt}</p><hr><p>${safe.message}</p>`
     });
   } catch (error) {
     console.error('Contact email delivery failed:', error.message);
