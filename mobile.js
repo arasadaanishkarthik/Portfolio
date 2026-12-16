@@ -83,6 +83,16 @@
 
       // make sure the reveal classes don't fight the per-frame transforms
       cards.forEach(c => { c.classList.remove('rv'); c.classList.add('on'); });
+
+      // Phones (esp. iOS Safari) often never trigger lazy images inside a sideways,
+      // 3D-transformed scroller, so load every card image right away and retry once on failure.
+      cards.forEach(c => c.querySelectorAll('img').forEach(img => {
+        img.loading = 'eager';
+        img.setAttribute('fetchpriority', 'auto');
+        if (img.complete && img.naturalWidth === 0 && img.src) {
+          const src = img.src; img.src = ''; img.src = src;
+        }
+      }));
       track.classList.add('m-carousel');
 
       const ui = document.createElement('div');
@@ -109,7 +119,7 @@
           c.style.transform =
             `rotateY(${(-d * 28).toFixed(2)}deg) translateZ(${(-a * 90).toFixed(1)}px) scale(${(1 - a * .1).toFixed(3)})`;
           c.style.opacity = (1 - a * .45).toFixed(3);
-          c.style.filter = a > .15 ? `blur(${(a * 2).toFixed(1)}px)` : 'none';
+          // no blur: blurring large images inside 3D layers makes iOS Safari drop them
           c.style.zIndex = String(100 - Math.round(a * 10));
         });
         if (best !== active) {
